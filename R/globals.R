@@ -6,6 +6,7 @@ if (getRversion() >= "2.15.1") {
     "Position_shifted_left",
     "Position_shifted_right",
     "SampleID",
+    "start",
     "agg_var",
     "allmu",
     "allsd",

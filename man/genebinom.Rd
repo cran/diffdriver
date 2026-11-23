@@ -2,24 +2,32 @@
 % Please edit documentation in R/comparators.R
 \name{genebinom}
 \alias{genebinom}
-\title{gene level binomial test}
+\title{Gene-Level Binomial Test}
 \usage{
 genebinom(mut, e)
 }
 \arguments{
-\item{mut}{Mutation data.}
+\item{mut}{A numeric matrix of mutation counts or indicators,
+with rows corresponding to mutation positions and columns
+corresponding to samples.}
 
-\item{e}{Phenotype or context variable.}
-}
-\description{
-gene level binomial test
+\item{e}{A binary phenotype or group indicator containing 0 and 1,
+with one value for each column of \code{mut}.}
 }
 \value{
-A list with the following element:
-\describe{
-  \item{\code{pvalue}}{The p-value from a gene-level binomial test comparing
-  mutation counts between the two phenotype groups.}
+A list containing:
+  \describe{
+    \item{\code{pvalue}}{The p-value from a binomial test comparing
+      the total mutation counts in the two phenotype groups,
+      using their relative sample sizes to determine the
+      expected proportion.}
+  }
 }
+\description{
+Perform a gene-level binomial test comparing mutation
+  counts between two phenotype groups. The expected proportion of
+  mutations in the group coded as 1 is determined by the proportion
+  of samples in that group.
 }
 \examples{
 # Synthetic mutation matrix: rows are positions and columns are samples.

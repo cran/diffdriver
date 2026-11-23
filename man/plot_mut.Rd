@@ -2,7 +2,7 @@
 % Please edit documentation in R/plots.R
 \name{plot_mut}
 \alias{plot_mut}
-\title{plot phenotype, mutation and annotation for a gene across samples}
+\title{Plot Phenotype, Mutation, and Annotation Summaries for a Gene Across Samples}
 \usage{
 plot_mut(
   gene_name,
@@ -15,27 +15,39 @@ plot_mut(
 )
 }
 \arguments{
-\item{gene_name}{Gene name to plot.}
+\item{gene_name}{A character string specifying the gene to plot.}
 
-\item{mut}{Mutation data.}
+\item{mut}{A mutation data table containing sample identifiers
+and mutation information, including chromosome, position,
+reference allele, and alternative allele.}
 
-\item{pheno}{Phenotype or context data.}
+\item{pheno}{A table of sample-level phenotype or context data
+corresponding to the mutation data.}
 
-\item{totalnttype}{Total number of nucleotide context types.}
+\item{totalnttype}{The number of nucleotide context types used
+for the annotation data. Default is \code{96}.}
 
-\item{anno_dir}{Directory containing annotation files.}
+\item{anno_dir}{Directory containing the positional annotation
+files required by \code{prep_positional_data()}.
+Default is the current working directory.}
 
-\item{output_prefix}{Prefix for output files.}
+\item{output_prefix}{Prefix passed to the positional data
+preprocessing function. Default is \code{"plot"}.}
 
-\item{output_dir}{Directory for output files. Defaults to \code{tempdir()}.}
-}
-\description{
-plot phenotype, mutation and annotation for a gene across samples
+\item{output_dir}{Directory passed to the positional data
+preprocessing function. Defaults to \code{tempdir()}.
+The plots themselves are drawn on the current graphics device.}
 }
 \value{
-A numeric vector returned by the final \code{barplot()} call, giving the
-coordinates of the plotted bars. The function is primarily called for its side
-effect of drawing mutation and phenotype summary plots for the selected gene.
+A numeric vector of bar midpoints returned by the final
+  \code{barplot()} call. The function is primarily used for its
+  side effect of drawing phenotype and mutation summary plots.
+}
+\description{
+Visualize sample-level phenotype values, mutation counts,
+  and functional mutation annotations for a selected gene.
+  The function draws a series of bar plots on the current graphics
+  device using the supplied mutation and phenotype data.
 }
 \examples{
 phenof <- system.file(

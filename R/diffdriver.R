@@ -28,6 +28,31 @@
 #' TCGA-N5-A4RD-01A-11D-A28R-08 0.0448991 24.4
 #' }
 #'
+#' @param covariates Optional sample-level covariates (e.g. age, sex) to adjust for.
+#' Either a path to a delimited file or a data frame. It must contain a \code{SampleID}
+#' column plus one or more covariate columns, which may be numeric or categorical
+#' (categorical columns are expanded into dummy variables). Only samples with complete
+#' covariate information are kept, and these are intersected with the mutation and
+#' phenotype samples. Any covariate that is single-level (has no variance) among the
+#' retained samples is dropped with a warning, since it carries no information; if no
+#' covariate with variance remains, the analysis proceeds without covariate adjustment.
+#' When supplied, the covariates are added to the regression inside
+#' \code{ddmodel}/\code{ddmodel_nl} under both the null and alternative models, so the
+#' phenotype effect is tested conditional on the covariates. The format is:
+#' \describe{
+#'   \item{SampleID}{<chr>}
+#'   \item{Covariate1}{<dbl> or <chr>}
+#'   \item{Covariate2}{<dbl> or <chr>}
+#'   \item{...}{...}
+#' }
+#' Example:
+#' \preformatted{
+#' SampleID Age Sex
+#' TCGA-N5-A4R8-01A-11D-A28R-08 56 M
+#' TCGA-N5-A4RD-01A-11D-A28R-08 63 F
+#' }
+#' The default is \code{NULL} (no covariates).
+#'
 #' @param anno_dir The path to the directory with all the annotation files.
 #'  Please download from Zenodo.The default is current folder
 #'
@@ -43,17 +68,65 @@
 #' "regular", this assumes BMR is the same across individuals, only models
 #' position-level difference.
 #'
-#' @param output_dir The path to output directory
+#' @param output_dir The path to the output directory. Defaults to a temporary directory.
 #'
 #' @param output_prefix The prefix being added to the output file names.
 #'
+#' @return A data frame with one row per tested gene. The returned columns include
+#' \code{dd.p}, \code{mlr.p}, \code{mlr.v2.p}, \code{fisher.p}, \code{binom.p},
+#' and \code{lr.p}, which are p-values from DiffDriver and comparator methods;
+#' the corresponding \code{.fdr} columns, which contain Benjamini-Hochberg adjusted
+#' p-values; and \code{mut.E1}, \code{mut.E0}, \code{E1}, and \code{E0}, which
+#' summarize mutation and sample counts in the two phenotype groups used by the
+#' Fisher test.
+#'
+#' @examples
+#' phenof <- system.file(
+#'   "extdata", "example_phenotypes.txt",
+#'   package = "diffdriver"
+#' )
+#' genef <- system.file(
+#'   "extdata", "example_gene.txt",
+#'   package = "diffdriver"
+#' )
+#' mutf <- system.file(
+#'   "extdata", "example_mutations.txt",
+#'   package = "diffdriver"
+#' )
+#'
+#' pheno <- read.table(phenof, header = TRUE)
+#' gene <- read.table(genef, header = FALSE)
+#' mut <- read.table(mutf, header = TRUE)
+#'
+#' \dontrun{
+#' # Download the annotation files and replace this with their directory.
+#' annodir <- "/path/to/annodir96"
+#'
+#' result <- diffdriver(
+#'   gene = gene,
+#'   mut = mut,
+#'   pheno = pheno,
+#'   anno_dir = annodir,
+#'   k = 6,
+#'   totalnttype = 96,
+#'   BMRmode = "signature",
+#'   output_dir = tempdir(),
+#'   output_prefix = "diffdriver_example"
+#' )
+#' result
+#' }
+#'
 #' @import Matrix
+#' @importFrom graphics barplot par
+#' @importFrom stats aggregate binom.test binomial complete.cases dist fisher.test glm lm na.omit optim p.adjust pchisq quantile rnorm
+#' @importFrom utils write.table
 #' @import data.table
 #' @export
 
 diffdriver= function(gene,
                      mut,
                      pheno,
+                     covariates = NULL,
                      anno_dir = ".",
                      k = 6,
                      totalnttype = 96,
@@ -97,10 +170,11 @@ diffdriver= function(gene,
   ri <- rdata$ri
 
   nsyndt <- data.table::data.table("SampleID" = names(BMRreg[["ysample"]]), "Nsyn" = BMRreg[["ysample"]])
-  cdata <- prep_pheno_mut_data(mut, pheno, add_dt = nsyndt)
+  cdata <- prep_pheno_mut_data(mut, pheno, covariates = covariates, add_dt = nsyndt)
   mut <-cdata$mut
   ci <- cdata$ci
   pheno <- cdata$pheno
+  cov <- cdata$cov
 
   # add hotspots
   hotspots <- mut2hotspot(mut)
@@ -167,8 +241,8 @@ diffdriver= function(gene,
 
     resg <- list()
     e=pheno[[cdata$phename]]
-    resg[["dd"]] <- ddmodel(mutmtx, e, bmrmtx, fe[,1], label=label)
-    ## resg[["dd_nl"]] <- ddmodel_nl(mutmtx, e, bmrmtx, fe[,1])
+    resg[["dd"]] <- ddmodel(mutmtx, e, bmrmtx, fe[,1], label=label, cov=cov)
+    ## resg[["dd_nl"]] <- ddmodel_nl(mutmtx, e, bmrmtx, fe[,1], cov=cov)
     resg[["mlr"]] <- mlr(mutmtx, e)
     resg[["mlr.v2"]] <- mlr.v2(mutmtx, e, pheno$Nsyn)
     e_binary=ifelse(e>mean(e),1,0)

@@ -14,13 +14,8 @@ should match the columns of \code{mut} and \code{bmr}}
 
 \item{bmr}{a matrix, background mutation rate of each sample at each mutation (log scale)}
 
-\item{fe, }{a vector, increased mutation rate at each mutation, due to functional effect (log scale),
+\item{fe}{a vector, increased mutation rate at each mutation, due to functional effect (log scale),
 should match the rows of \code{mut} and \code{bmr}}
-}
-\description{
-This function uses the model as cmodel.frac,
- but generalizes to take more than 1 functional categories.
- This model is applied on data of a single gene
 }
 \value{
 A list with the following elements:
@@ -37,6 +32,11 @@ A list with the following elements:
   \code{alt_likelihood}.}
 }
 }
+\description{
+This function uses the model as cmodel.frac,
+ but generalizes to take more than 1 functional categories.
+ This model is applied on data of a single gene
+}
 \examples{
 # Synthetic mutation matrix: rows are positions and columns are samples.
 mut <- matrix(
@@ -49,7 +49,6 @@ mut <- matrix(
   byrow = TRUE
 )
 e <- c(0, 0, 0, 0, 1, 1, 1, 1)
-
 # Background mutation rates and functional effects are on the log scale.
 bmr <- matrix(log(0.001), nrow = nrow(mut), ncol = ncol(mut))
 fe <- log(c(2, 2, 2))

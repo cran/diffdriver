@@ -18,30 +18,53 @@ optifix(
 )
 }
 \arguments{
-\item{par}{Initial values for the parameters to be optimized.}
+\item{par}{A numeric vector of initial parameter values.}
 
-\item{fixed}{Logical or index vector indicating fixed parameters.}
+\item{fixed}{A logical vector of the same length as \code{par}.
+\code{TRUE} indicates a parameter that remains fixed;
+\code{FALSE} indicates a parameter to be optimized.}
 
-\item{fn}{Function to be minimized.}
+\item{fn}{The objective function to be minimized. It receives
+the full parameter vector, including fixed parameters.}
 
-\item{gr}{Optional gradient function.}
+\item{gr}{An optional gradient function. It receives the full
+parameter vector.}
 
-\item{...}{Additional arguments passed to \code{fn} and \code{gr}.}
+\item{...}{Additional arguments passed through \code{optim()}
+to \code{fn} and \code{gr}, as applicable.}
 
-\item{method}{Optimization method.}
+\item{method}{The optimization method passed to \code{optim()}.}
 
-\item{lower}{Lower bounds for parameters.}
+\item{lower}{Lower parameter bounds passed to \code{optim()}.}
 
-\item{upper}{Upper bounds for parameters.}
+\item{upper}{Upper parameter bounds. This argument is present
+in the function interface but is not passed to \code{optim()}
+by the current implementation.}
 
-\item{control}{Control parameters passed to optimization.}
+\item{control}{A list of control parameters passed to \code{optim()}.}
 
-\item{hessian}{Logical; whether to return the Hessian matrix.}
+\item{hessian}{Logical; whether to request a Hessian matrix
+from \code{optim()}.}
+}
+\value{
+A list containing the results returned by \code{optim()},
+  with two additional elements:
+  \describe{
+    \item{\code{fullpars}}{The complete parameter vector,
+      including both optimized and fixed parameters.}
+    \item{\code{fixed}}{The logical vector identifying
+      which parameters were held fixed.}
+  }
+  The \code{par} element contains the optimized free parameters.
 }
 \description{
 its like optim, but with fixed parameters.
 }
 \details{
+optifix. Optimise with fixed parameters
+
+its like optim, but with fixed parameters.
+
 specify a second argument 'fixed', a vector of TRUE/FALSE values.
 If TRUE, the corresponding parameter in fn() is fixed. Otherwise its
 variable and optimised over.
@@ -55,4 +78,21 @@ This file released under a CC By-SA license:
 http://creativecommons.org/licenses/by-sa/3.0/
 
 and must retain the text: "Originally written by Barry Rowlingson" in comments.
+}
+\examples{
+# Minimize a quadratic function while fixing the second parameter.
+fn <- function(p) {
+  (p[1] - 3)^2 + (p[2] - 5)^2
+}
+
+optifix_fun <- getFromNamespace("optifix", "diffdriver")
+fit <- optifix_fun(
+  par = c(0, 5),
+  fixed = c(FALSE, TRUE),
+  fn = fn,
+  method = "BFGS"
+)
+
+fit$fullpars
+fit$value
 }

@@ -14,13 +14,39 @@ knitr::opts_chunk$set(
   warning = FALSE, 
   message = FALSE
 )
-
-set.seed(0)
 ```
 
 # Environmental requirement
 
 Need 16G memory to run diffdriver. The place that needs the most memory is the parameter estimation for background mutation rate model.
+
+## Use an optimized BLAS library (important for speed)
+
+The most time-consuming step in diffdriver is the parameter estimation for the background mutation rate model, which is dominated by dense matrix operations (the topic-model fit and the BFGS likelihood optimization). The speed of these operations depends almost entirely on the BLAS (Basic Linear Algebra Subprograms) library that R is linked against.
+
+By default, R ships with an unoptimized **reference BLAS**, which can make the background mutation rate estimation **many times slower** (in our tests, a single run went from roughly 15 minutes with an optimized BLAS to over 90 minutes with the reference BLAS). We strongly recommend linking R against an optimized BLAS before running diffdriver:
+
+* **macOS**: use Apple's Accelerate / vecLib BLAS, which is bundled with the R framework build. Point the BLAS symlink to the vecLib version (run once, in a shell):
+
+    ```sh
+    cd /Library/Frameworks/R.framework/Resources/lib
+    ln -sf libRblas.vecLib.dylib libRblas.dylib
+    ```
+    To revert to the reference BLAS: `ln -sf libRblas.0.dylib libRblas.dylib`. Note that reinstalling or updating R resets this symlink, so you may need to re-apply it.
+
+* **Linux**: install and select an optimized BLAS such as OpenBLAS, e.g. on Debian/Ubuntu `sudo apt-get install libopenblas-dev` then `sudo update-alternatives --config libblas.so.3` (or build R against OpenBLAS / MKL).
+
+You can check which BLAS R is currently using with `sessionInfo()` or `extSoftVersion()["BLAS"]`. The results in this tutorial were generated on the Dartmouth Discovery HPC cluster, with the following configuration:
+
+```
+R version:     R version 4.4.3 (2025-02-28)
+Platform:      x86_64-pc-linux-gnu
+Running under: Red Hat Enterprise Linux 8.10 (Ootpa)
+BLAS:          /usr/lib64/libopenblasp-r0.3.15.so
+LAPACK:        /usr/lib64/libopenblasp-r0.3.15.so
+```
+
+On this cluster R is linked against OpenBLAS (an optimized BLAS), which is why the background mutation rate estimation completes quickly.
 
 # Prepare input
 
@@ -54,11 +80,20 @@ mut <- read.table(mutf, header = T)
 head(mut)
 ```
 
+  * Covariates (optional)
+
+Optionally, the user can provide sample-level covariates (e.g. age, sex) to adjust for when testing the phenotype association. Either a path to a delimited file or a data frame can be supplied. It must contain a "SampleID" column plus one or more covariate columns, which may be numeric (e.g. age) or categorical (e.g. sex); categorical columns are automatically expanded into dummy variables. Only samples with complete covariate information are kept, and these are intersected with the mutation and phenotype samples. See an example below:
+```{r}
+covf = system.file("extdata/", "example_covariates.txt", package = "diffdriver")
+covariates <- read.table(covf, header = T)
+head(covariates)
+```
+
 In addition to these datasets provided by the user, diffdriver also needs annotation files. See the package installation page for download links to these annotation files. Unless the number of tumor samples or number of mutations is very small, we suggest to use the 96-annotation files. Please download these files to a folder and provide the folder address to diffdriver. 
 
   * Directory that contains annotation files
 
-```{r, eval=FALSE}
+```{r}
 annodir = "/Volumes/Szhao/library/diffdriver_anno/annodir96"
 list.files(annodir)
 ```
@@ -69,16 +104,25 @@ list.files(annodir)
 To ensure that the numerical results are reproducible, this tutorial uses a fixed random seed.
 
 ```{r}
-# library(diffdriver)
+library(diffdriver)
 set.seed(0)
 output_dir <- "/tmp/diffdriver_output"
 ```
 
 With signature adjustment (`BMRmode = "signature"`), which is the default mode, it will need around 15min to estimate parameters in background model. Please use the provided the annotation folder with 96-annotation files when running with the "signature mode".
 ```{r, eval=FALSE}
-library(diffdriver)
 res <- diffdriver(gene = gene, mut= mut, pheno = pheno, anno_dir = "/Volumes/Szhao/library/diffdriver_anno/annodir96", k=6, totalnttype = 96, BMRmode = "signature", output_dir = output_dir, output_prefix = "testdiffdriver_sig")
 res
+```
+
+The result (re-using a previously computed run to avoid re-estimating the background model here):
+```
+             dd.p      mlr.p   mlr.v2.p  fisher.p  binom.p      lr.p    dd.fdr
+CHD4   1.00000000 0.85864512 0.83477953 1.0000000 1.000000 0.7509494 1.0000000
+PIK3CA 0.05397616 0.01370322 0.01300004 0.5576717 0.453489 0.1443223 0.1079523
+          mlr.fdr mlr.v2.fdr fisher.fdr binom.fdr    lr.fdr mut.E1 mut.E0 E1 E0
+CHD4   0.85864512 0.83477953          1 1.0000000 0.7509494      5      4 22 18
+PIK3CA 0.02740643 0.02600007          1 0.9069781 0.2886446      7      9 22 18
 ```
 
 Without signature adjustment (`BMRmode = "regular"`), it will need around 15min to estimate parameters in background model. You can use the provided the annotation folder with 9-annotation files or 96-annotation files. The example below uses 96-annotation files. When total number of mutations is low, one should use 9-annotation files.
@@ -87,13 +131,64 @@ res <- diffdriver(gene = gene, mut= mut, pheno = pheno,  anno_dir = "/Volumes/Sz
 res
 ```
 
+The result (re-using a previously computed run):
+```
+             dd.p      mlr.p   mlr.v2.p  fisher.p  binom.p      lr.p    dd.fdr
+CHD4   1.00000000 0.85864512 0.83477953 1.0000000 1.000000 0.7509494 1.0000000
+PIK3CA 0.03021595 0.01370322 0.01300004 0.5576717 0.453489 0.1443223 0.0604319
+          mlr.fdr mlr.v2.fdr fisher.fdr binom.fdr    lr.fdr mut.E1 mut.E0 E1 E0
+CHD4   0.85864512 0.83477953          1 1.0000000 0.7509494      5      4 22 18
+PIK3CA 0.02740643 0.02600007          1 0.9069781 0.2886446      7      9 22 18
+```
+
+## Adjusting for covariates
+
+To adjust for sample-level covariates, pass them through the `covariates` argument (a file path or a data frame). The covariates are added to the model under both the null and alternative hypotheses, so the phenotype effect for each gene is tested conditional on the covariates. The example below adjusts for age and sex. It uses the same parameters as the signature run above (`k = 6`, `BMRmode = "signature"`); only the `covariates` argument is new.
+```{r, eval=FALSE}
+res_cov <- diffdriver(gene = gene, mut= mut, pheno = pheno, covariates = covariates, anno_dir = "/Volumes/Szhao/library/diffdriver_anno/annodir96", k=6, totalnttype = 96, BMRmode = "signature", output_dir = output_dir, output_prefix = "testdiffdriver_cov")
+res_cov
+```
+
+The result (re-using a previously computed run). Adjusting for age and sex strengthens the PIK3CA association relative to the signature run above (`dd.p` 0.054 → 0.0045); CHD4 is unchanged:
+```
+              dd.p      mlr.p   mlr.v2.p  fisher.p  binom.p      lr.p     dd.fdr
+CHD4   1.000000000 0.85864512 0.83477953 1.0000000 1.000000 0.7509494 1.00000000
+PIK3CA 0.004509065 0.01370322 0.01300004 0.5576717 0.453489 0.1443223 0.00901813
+          mlr.fdr mlr.v2.fdr fisher.fdr binom.fdr    lr.fdr mut.E1 mut.E0 E1 E0
+CHD4   0.85864512 0.83477953          1 1.0000000 0.7509494      5      4 22 18
+PIK3CA 0.02740643 0.02600007          1 0.9069781 0.2886446      7      9 22 18
+```
+
 # Plot specific genes
 
-To visualize the data for specific genes, diffdriver has a plotting function: 
+To visualize the data for specific genes, diffdriver has a plotting function:
 ```{r plot, eval=FALSE}
 diffdriver::plot_mut(gene_name = "PIK3CA", mut= mut, pheno = pheno, totalnttype = 9, anno_dir = "/Volumes/Szhao/library/diffdriver_anno/annodir9")
 ```
 
-```{r}
-sessionInfo()
+For PIK3CA, this produces the following plot. Each column is a tumor sample (ordered by phenotype); the rows show, from top to bottom, the phenotype, the number of nonsynonymous mutations, loss-of-function mutations, mutations at conserved sites, and the total mutation burden per sample:
+
+```{r plot-show, echo=FALSE, out.width="100%", fig.alt="plot_mut output for PIK3CA: phenotype, Nonsyn, LoF, Cons. and total mutation burden per sample"}
+knitr::include_graphics("img/plot_mut_PIK3CA.png")
+```
+
+Session information for the environment used to generate these results (Dartmouth Discovery HPC cluster):
+
+```
+R version 4.4.3 (2025-02-28)
+Platform: x86_64-pc-linux-gnu
+Running under: Red Hat Enterprise Linux 8.10 (Ootpa)
+
+Matrix products: default
+BLAS/LAPACK: /usr/lib64/libopenblasp-r0.3.15.so;  LAPACK version 3.9.0
+
+attached base packages:
+[1] stats     graphics  grDevices utils     datasets  methods   base
+
+other attached packages:
+[1] diffdriver_0.1.8
+
+loaded via a namespace (and not attached):
+[1] compiler_4.4.3    Matrix_1.7-5      grid_4.4.3        data.table_1.18.4
+[5] lattice_0.22-9
 ```

@@ -122,6 +122,54 @@ aggregate_bysum <- function(dat, xs="agg_var") {
 ##'
 ##' and must retain the text: "Originally written by Barry Rowlingson" in comments.
 ##'
+#' @title optifix. Optimise with fixed parameters
+#' @description its like optim, but with fixed parameters.
+#'
+#' @param par A numeric vector of initial parameter values.
+#' @param fixed A logical vector of the same length as \code{par}.
+#'   \code{TRUE} indicates a parameter that remains fixed;
+#'   \code{FALSE} indicates a parameter to be optimized.
+#' @param fn The objective function to be minimized. It receives
+#'   the full parameter vector, including fixed parameters.
+#' @param gr An optional gradient function. It receives the full
+#'   parameter vector.
+#' @param ... Additional arguments passed through \code{optim()}
+#'   to \code{fn} and \code{gr}, as applicable.
+#' @param method The optimization method passed to \code{optim()}.
+#' @param lower Lower parameter bounds passed to \code{optim()}.
+#' @param upper Upper parameter bounds. This argument is present
+#'   in the function interface but is not passed to \code{optim()}
+#'   by the current implementation.
+#' @param control A list of control parameters passed to \code{optim()}.
+#' @param hessian Logical; whether to request a Hessian matrix
+#'   from \code{optim()}.
+#'
+#' @return A list containing the results returned by \code{optim()},
+#'   with two additional elements:
+#'   \describe{
+#'     \item{\code{fullpars}}{The complete parameter vector,
+#'       including both optimized and fixed parameters.}
+#'     \item{\code{fixed}}{The logical vector identifying
+#'       which parameters were held fixed.}
+#'   }
+#'   The \code{par} element contains the optimized free parameters.
+#'
+#' @examples
+#' # Minimize a quadratic function while fixing the second parameter.
+#' fn <- function(p) {
+#'   (p[1] - 3)^2 + (p[2] - 5)^2
+#' }
+#'
+#' optifix_fun <- getFromNamespace("optifix", "diffdriver")
+#' fit <- optifix_fun(
+#'   par = c(0, 5),
+#'   fixed = c(FALSE, TRUE),
+#'   fn = fn,
+#'   method = "BFGS"
+#' )
+#'
+#' fit$fullpars
+#' fit$value
 optifix <- function(par, fixed, fn, gr = NULL, ...,
                     method = c("Nelder-Mead", "BFGS", "CG", "L-BFGS-B", "SANN"),
                     lower = -Inf, upper = Inf,

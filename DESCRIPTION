@@ -1,13 +1,15 @@
 Package: diffdriver
 Type: Package
 Title: Identify Differential Selection
-Version: 0.1.7
+Version: 0.1.8
 Authors@R: c(
-    person("Siming", "Zhao", , "siming.zhao@dartmouth.edu", role = c("aut", "cre")),
+    person("Siming", "Zhao",
+           email = "siming.zhao@dartmouth.edu",
+           role = c("aut", "cre"),
+           comment = "Additional email: siming.zhao06@gmail.com"),
     person("Jie", "Zhou", role = "aut"),
     person("Qirui", "Zhang", role = "aut")
   )
-Maintainer: Siming Zhao <siming.zhao@dartmouth.edu>
 Description: Tests for context-dependent selection on cancer driver genes
     using somatic mutation data. The package implements the DiffDriver
     statistical framework to assess whether the strength of positive selection
@@ -28,14 +30,15 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 Imports: Matrix, stats, data.table, brglm, fastTopics, SQUAREM
 Suggests: knitr, rmarkdown, logging, testthat (>= 3.0.0)
-RoxygenNote: 7.2.3
 Config/testthat/edition: 3
 Depends: R (>= 3.5.0)
 VignetteBuilder: knitr
+Config/roxygen2/version: 8.1.1
 NeedsCompilation: no
-Packaged: 2026-06-22 16:12:45 UTC; ld-zhangqr
-Author: Siming Zhao [aut, cre],
+Packaged: 2026-10-25 12:24:33 UTC; zhang
+Author: Siming Zhao [aut, cre] (Additional email: siming.zhao06@gmail.com),
   Jie Zhou [aut],
   Qirui Zhang [aut]
+Maintainer: Siming Zhao <siming.zhao@dartmouth.edu>
 Repository: CRAN
-Date/Publication: 2026-06-26 09:50:10 UTC
+Date/Publication: 2026-11-23 11:40:02 UTC

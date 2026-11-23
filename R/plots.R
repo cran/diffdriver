@@ -1,5 +1,57 @@
 
-#' @title plot phenotype, mutation and annotation for a gene across samples
+#' @title Plot Phenotype, Mutation, and Annotation Summaries for a Gene Across Samples
+#' @description Visualize sample-level phenotype values, mutation counts,
+#'   and functional mutation annotations for a selected gene.
+#'   The function draws a series of bar plots on the current graphics
+#'   device using the supplied mutation and phenotype data.
+#'
+#' @param gene_name A character string specifying the gene to plot.
+#' @param mut A mutation data table containing sample identifiers
+#'   and mutation information, including chromosome, position,
+#'   reference allele, and alternative allele.
+#' @param pheno A table of sample-level phenotype or context data
+#'   corresponding to the mutation data.
+#' @param totalnttype The number of nucleotide context types used
+#'   for the annotation data. Default is \code{96}.
+#' @param anno_dir Directory containing the positional annotation
+#'   files required by \code{prep_positional_data()}.
+#'   Default is the current working directory.
+#' @param output_prefix Prefix passed to the positional data
+#'   preprocessing function. Default is \code{"plot"}.
+#' @param output_dir Directory passed to the positional data
+#'   preprocessing function. Defaults to \code{tempdir()}.
+#'   The plots themselves are drawn on the current graphics device.
+#'
+#' @return A numeric vector of bar midpoints returned by the final
+#'   \code{barplot()} call. The function is primarily used for its
+#'   side effect of drawing phenotype and mutation summary plots.
+#'
+#' @examples
+#' phenof <- system.file(
+#'   "extdata", "example_phenotypes.txt",
+#'   package = "diffdriver"
+#' )
+#' mutf <- system.file(
+#'   "extdata", "example_mutations.txt",
+#'   package = "diffdriver"
+#' )
+#'
+#' pheno <- read.table(phenof, header = TRUE)
+#' mut <- read.table(mutf, header = TRUE)
+#'
+#' \dontrun{
+#' # Download the annotation files and replace this with their directory.
+#' annodir <- "/path/to/annodir9"
+#'
+#' plot_mut(
+#'   gene_name = "PIK3CA",
+#'   mut = mut,
+#'   pheno = pheno,
+#'   totalnttype = 9,
+#'   anno_dir = annodir,
+#'   output_dir = tempdir()
+#' )
+#' }
 #' @export
 plot_mut <- function(gene_name, mut, pheno, totalnttype =96, anno_dir = ".", output_prefix = "plot", output_dir = tempdir()){
   mycolorsori <- c("#FF3D2E","#2b8cbe","#fdae61","#41ab5d","pink","#8C2DA6","#a65628")

@@ -46,7 +46,9 @@ prep_positional_data <- function(gene, afileinfo, BMRreg = NULL, output_prefix =
 
 
 # mutations (mut): data.table, with columns Chromosome, Position, Ref, Alt, SampleID
-prep_pheno_mut_data <- function(mut, pheno, add_dt = NULL){
+# covariates: optional. Either a path to a file or a data frame. Must contain a
+#   `SampleID` column plus one or more covariate columns (numeric or categorical).
+prep_pheno_mut_data <- function(mut, pheno, covariates = NULL, add_dt = NULL){
   mut <- data.table::data.table(mut)
   if (!grepl('chr', mut$Chromosome[1], fixed = T)) {mut$Chromosome <- paste0("chr",mut$Chromosome)}
 
@@ -58,9 +60,31 @@ prep_pheno_mut_data <- function(mut, pheno, add_dt = NULL){
 
   colnames(pheno)[2] <- gsub(" ", "_", colnames(pheno)[2])
   phename= colnames(pheno)[2]
-  message(paste0("phenotype name is ", phename))
+  message(paste0("phenotype name is ", phename ))
+
+  # covariates (optional): read from file or data frame, keep complete cases only.
+  if (!is.null(covariates)){
+    if (is.character(covariates) && length(covariates) == 1){
+      covariates <- data.table::fread(covariates)
+    } else {
+      covariates <- data.table::data.table(covariates)
+    }
+    if (!("SampleID" %in% colnames(covariates))){
+      stop("covariates must contain a 'SampleID' column.")
+    }
+    covcols <- setdiff(colnames(covariates), "SampleID")
+    if (length(covcols) == 0){
+      stop("covariates must contain at least one covariate column besides SampleID.")
+    }
+    # keep only samples with complete covariate information.
+    covariates <- covariates[stats::complete.cases(covariates[, covcols, with = FALSE]), ]
+  }
 
   shared=intersect(mut$SampleID,pheno$SampleID)
+  if (!is.null(covariates)){
+    # only keep samples that also have covariate information.
+    shared <- intersect(shared, covariates$SampleID)
+  }
   if (length(shared) < 10){
     stop("too few samples with both phenotype and mutation data.")
   }
@@ -69,6 +93,9 @@ prep_pheno_mut_data <- function(mut, pheno, add_dt = NULL){
 
   pheno = pheno[index1,]
   mut<- mut[index2,]
+  if (!is.null(covariates)){
+    covariates <- covariates[covariates$SampleID %in% shared, ]
+  }
 
   # column index (ci): sampleID
   ci <- pheno[,"SampleID"]
@@ -80,12 +107,45 @@ prep_pheno_mut_data <- function(mut, pheno, add_dt = NULL){
     pheno <- pheno[match(ci$SampleID, pheno$SampleID),]
   }
 
+  # build covariate design matrix aligned to ci (sample) order. Categorical
+  # columns are expanded into dummy variables; numeric columns are kept as-is.
+  cov <- NULL
+  if (!is.null(covariates)){
+    covariates <- covariates[match(ci$SampleID, covariates$SampleID), ]
+    covcols <- setdiff(colnames(covariates), "SampleID")
+    covdf <- as.data.frame(covariates[, covcols, with = FALSE])
+
+    # Warn about (and drop) covariates that are single-level / have no variance
+    # among the retained samples: they carry no information and would make the
+    # model rank-deficient (a single-level categorical covariate would also error
+    # in model.matrix).
+    nlevels_cov <- vapply(covdf, function(x) length(unique(x[!is.na(x)])), integer(1))
+    const_cov <- names(nlevels_cov)[nlevels_cov < 2]
+    if (length(const_cov) > 0){
+      warning(sprintf("Covariate(s) with a single level (no variance) among the %d retained samples were dropped: %s",
+                      nrow(covdf), paste(const_cov, collapse = ", ")))
+      covdf <- covdf[, setdiff(names(covdf), const_cov), drop = FALSE]
+    }
+
+    if (ncol(covdf) == 0){
+      warning("No covariates with variance remain; proceeding without covariate adjustment.")
+      cov <- NULL
+    } else {
+      char_cols <- vapply(covdf, is.character, logical(1))
+      covdf[char_cols] <- lapply(covdf[char_cols], factor)
+      cov <- stats::model.matrix(~ ., data = covdf)[, -1, drop = FALSE] # drop intercept
+      print(paste0("number of covariate terms added to the model: ", ncol(cov)))
+      print(paste0("covariate terms: ", paste(colnames(cov), collapse = ", ")))
+    }
+  }
+
   message(paste0("number of samples shared in phenotype and mutation file: ", dim(pheno)[1]))
 
   return(list("pheno" = pheno,
               "mut"   = mut,
               "ci"    = ci,
-              "phename" = phename))
+              "phename" = phename,
+              "cov" = cov))
 }
 
 

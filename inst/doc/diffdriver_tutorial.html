@@ -48,8 +48,9 @@ overflow: visible;
 }
 </style>
 <style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
 pre > code.sourceCode > span:empty { height: 1.2em; }
 .sourceCode { overflow: visible; }
 code.sourceCode > span { color: inherit; text-decoration: inherit; }
@@ -345,6 +346,49 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 <p>Need 16G memory to run diffdriver. The place that needs the most
 memory is the parameter estimation for background mutation rate
 model.</p>
+<div id="use-an-optimized-blas-library-important-for-speed" class="section level2">
+<h2>Use an optimized BLAS library (important for speed)</h2>
+<p>The most time-consuming step in diffdriver is the parameter
+estimation for the background mutation rate model, which is dominated by
+dense matrix operations (the topic-model fit and the BFGS likelihood
+optimization). The speed of these operations depends almost entirely on
+the BLAS (Basic Linear Algebra Subprograms) library that R is linked
+against.</p>
+<p>By default, R ships with an unoptimized <strong>reference
+BLAS</strong>, which can make the background mutation rate estimation
+<strong>many times slower</strong> (in our tests, a single run went from
+roughly 15 minutes with an optimized BLAS to over 90 minutes with the
+reference BLAS). We strongly recommend linking R against an optimized
+BLAS before running diffdriver:</p>
+<ul>
+<li><p><strong>macOS</strong>: use Apple’s Accelerate / vecLib BLAS,
+which is bundled with the R framework build. Point the BLAS symlink to
+the vecLib version (run once, in a shell):</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="bu">cd</span> /Library/Frameworks/R.framework/Resources/lib</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">ln</span> <span class="at">-sf</span> libRblas.vecLib.dylib libRblas.dylib</span></code></pre></div>
+<p>To revert to the reference BLAS:
+<code>ln -sf libRblas.0.dylib libRblas.dylib</code>. Note that
+reinstalling or updating R resets this symlink, so you may need to
+re-apply it.</p></li>
+<li><p><strong>Linux</strong>: install and select an optimized BLAS such
+as OpenBLAS, e.g. on Debian/Ubuntu
+<code>sudo apt-get install libopenblas-dev</code> then
+<code>sudo update-alternatives --config libblas.so.3</code> (or build R
+against OpenBLAS / MKL).</p></li>
+</ul>
+<p>You can check which BLAS R is currently using with
+<code>sessionInfo()</code> or <code>extSoftVersion()[&quot;BLAS&quot;]</code>. The
+results in this tutorial were generated on the Dartmouth Discovery HPC
+cluster, with the following configuration:</p>
+<pre><code>R version:     R version 4.4.3 (2025-02-28)
+Platform:      x86_64-pc-linux-gnu
+Running under: Red Hat Enterprise Linux 8.10 (Ootpa)
+BLAS:          /usr/lib64/libopenblasp-r0.3.15.so
+LAPACK:        /usr/lib64/libopenblasp-r0.3.15.so</code></pre>
+<p>On this cluster R is linked against OpenBLAS (an optimized BLAS),
+which is why the background mutation rate estimation completes
+quickly.</p>
+</div>
 </div>
 <div id="prepare-input" class="section level1">
 <h1>Prepare input</h1>
@@ -362,27 +406,27 @@ column is sample ID with column name “SampleID”, the second column is
 phenotype or context with the phenotype or context name as column name
 (note no space or in tab in column names are allowed). See an example
 below:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>phenof <span class="ot">=</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata/&quot;</span>, <span class="st">&quot;example_phenotypes.txt&quot;</span>, <span class="at">package =</span> <span class="st">&quot;diffdriver&quot;</span>)</span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>pheno <span class="ot">&lt;-</span> <span class="fu">read.table</span>(phenof, <span class="at">header =</span> T)</span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">head</span>(pheno)</span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="co">#&gt;                       SampleID SmokingCessation</span></span>
-<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="co">#&gt; 1 TCGA-N5-A4R8-01A-11D-A28R-08        0.5319630</span></span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="co">#&gt; 2 TCGA-N5-A4RD-01A-11D-A28R-08        0.0448991</span></span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="co">#&gt; 3 TCGA-N5-A4RF-01A-11D-A28R-08       -0.3140750</span></span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="co">#&gt; 4 TCGA-N5-A4RJ-01A-11D-A28R-08        0.4229920</span></span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="co">#&gt; 5 TCGA-N5-A4RM-01A-11D-A28R-08       -0.2830070</span></span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="co">#&gt; 6 TCGA-N5-A4RN-01A-12D-A28R-08        0.7874080</span></span></code></pre></div>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>phenof <span class="ot">=</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata/&quot;</span>, <span class="st">&quot;example_phenotypes.txt&quot;</span>, <span class="at">package =</span> <span class="st">&quot;diffdriver&quot;</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>pheno <span class="ot">&lt;-</span> <span class="fu">read.table</span>(phenof, <span class="at">header =</span> T)</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="fu">head</span>(pheno)</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#&gt;                       SampleID SmokingCessation</span></span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#&gt; 1 TCGA-N5-A4R8-01A-11D-A28R-08        0.5319630</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co">#&gt; 2 TCGA-N5-A4RD-01A-11D-A28R-08        0.0448991</span></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#&gt; 3 TCGA-N5-A4RF-01A-11D-A28R-08       -0.3140750</span></span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="co">#&gt; 4 TCGA-N5-A4RJ-01A-11D-A28R-08        0.4229920</span></span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a><span class="co">#&gt; 5 TCGA-N5-A4RM-01A-11D-A28R-08       -0.2830070</span></span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a><span class="co">#&gt; 6 TCGA-N5-A4RN-01A-12D-A28R-08        0.7874080</span></span></code></pre></div>
 <ul>
 <li>Driver genes</li>
 </ul>
 <p>A vector of driver gene names. Diffdriver will test the association
 for each gene.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>genef <span class="ot">=</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata&quot;</span>, <span class="st">&quot;example_gene.txt&quot;</span>, <span class="at">package =</span> <span class="st">&quot;diffdriver&quot;</span>)</span>
-<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>gene <span class="ot">&lt;-</span> <span class="fu">read.table</span>(genef, <span class="at">header =</span> F)</span>
-<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="fu">head</span>(gene)</span>
-<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="co">#&gt;       V1</span></span>
-<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a><span class="co">#&gt; 1   CHD4</span></span>
-<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a><span class="co">#&gt; 2 PIK3CA</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>genef <span class="ot">=</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata&quot;</span>, <span class="st">&quot;example_gene.txt&quot;</span>, <span class="at">package =</span> <span class="st">&quot;diffdriver&quot;</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>gene <span class="ot">&lt;-</span> <span class="fu">read.table</span>(genef, <span class="at">header =</span> F)</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="fu">head</span>(gene)</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co">#&gt;       V1</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co">#&gt; 1   CHD4</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="co">#&gt; 2 PIK3CA</span></span></code></pre></div>
 <ul>
 <li>Somatic mutations</li>
 </ul>
@@ -392,16 +436,37 @@ just the ones in selected driver genes. Somatic mutations will be used
 to estimate background mutation rate and selection strength for selected
 genes. A data frame should be provided, see below for colnames of this
 data frame and example mutations.</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>mutf <span class="ot">=</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata/&quot;</span>, <span class="st">&quot;example_mutations.txt&quot;</span>, <span class="at">package =</span> <span class="st">&quot;diffdriver&quot;</span>)</span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>mut <span class="ot">&lt;-</span> <span class="fu">read.table</span>(mutf, <span class="at">header =</span> T)</span>
-<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="fu">head</span>(mut)</span>
-<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#&gt;   Chromosome  Position Ref Alt                     SampleID</span></span>
-<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#&gt; 1         19  55653236   C   T TCGA-N6-A4VE-01A-11D-A28R-08</span></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co">#&gt; 2         17  65134211   C   T TCGA-NA-A4R1-01A-11D-A28R-08</span></span>
-<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#&gt; 3         20  30354424   G   T TCGA-N8-A4PM-01A-11D-A28R-08</span></span>
-<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="co">#&gt; 4          6  18215312   G   C TCGA-N8-A4PO-01A-11D-A28R-08</span></span>
-<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a><span class="co">#&gt; 5          1 154186393   C   G TCGA-NA-A4R0-01A-11D-A28R-08</span></span>
-<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a><span class="co">#&gt; 6         10  23003128   C   A TCGA-NF-A4X2-01A-11D-A28R-08</span></span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>mutf <span class="ot">=</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata/&quot;</span>, <span class="st">&quot;example_mutations.txt&quot;</span>, <span class="at">package =</span> <span class="st">&quot;diffdriver&quot;</span>)</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>mut <span class="ot">&lt;-</span> <span class="fu">read.table</span>(mutf, <span class="at">header =</span> T)</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="fu">head</span>(mut)</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="co">#&gt;   Chromosome  Position Ref Alt                     SampleID</span></span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="co">#&gt; 1         19  55653236   C   T TCGA-N6-A4VE-01A-11D-A28R-08</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a><span class="co">#&gt; 2         17  65134211   C   T TCGA-NA-A4R1-01A-11D-A28R-08</span></span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a><span class="co">#&gt; 3         20  30354424   G   T TCGA-N8-A4PM-01A-11D-A28R-08</span></span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a><span class="co">#&gt; 4          6  18215312   G   C TCGA-N8-A4PO-01A-11D-A28R-08</span></span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a><span class="co">#&gt; 5          1 154186393   C   G TCGA-NA-A4R0-01A-11D-A28R-08</span></span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a><span class="co">#&gt; 6         10  23003128   C   A TCGA-NF-A4X2-01A-11D-A28R-08</span></span></code></pre></div>
+<ul>
+<li>Covariates (optional)</li>
+</ul>
+<p>Optionally, the user can provide sample-level covariates (e.g. age,
+sex) to adjust for when testing the phenotype association. Either a path
+to a delimited file or a data frame can be supplied. It must contain a
+“SampleID” column plus one or more covariate columns, which may be
+numeric (e.g. age) or categorical (e.g. sex); categorical columns are
+automatically expanded into dummy variables. Only samples with complete
+covariate information are kept, and these are intersected with the
+mutation and phenotype samples. See an example below:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>covf <span class="ot">=</span> <span class="fu">system.file</span>(<span class="st">&quot;extdata/&quot;</span>, <span class="st">&quot;example_covariates.txt&quot;</span>, <span class="at">package =</span> <span class="st">&quot;diffdriver&quot;</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>covariates <span class="ot">&lt;-</span> <span class="fu">read.table</span>(covf, <span class="at">header =</span> T)</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="fu">head</span>(covariates)</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt;                       SampleID Age Sex</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt; 1 TCGA-N5-A4R8-01A-11D-A28R-08  76   F</span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="co">#&gt; 2 TCGA-N5-A4RD-01A-11D-A28R-08  40   F</span></span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="co">#&gt; 3 TCGA-N5-A4RF-01A-11D-A28R-08  64   M</span></span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a><span class="co">#&gt; 4 TCGA-N5-A4RJ-01A-11D-A28R-08  49   F</span></span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a><span class="co">#&gt; 5 TCGA-N5-A4RM-01A-11D-A28R-08  75   M</span></span>
+<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a><span class="co">#&gt; 6 TCGA-N5-A4RN-01A-12D-A28R-08  57   M</span></span></code></pre></div>
 <p>In addition to these datasets provided by the user, diffdriver also
 needs annotation files. See the package installation page for download
 links to these annotation files. Unless the number of tumor samples or
@@ -411,60 +476,97 @@ address to diffdriver.</p>
 <ul>
 <li>Directory that contains annotation files</li>
 </ul>
-<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>annodir <span class="ot">=</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir96&quot;</span></span>
-<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="fu">list.files</span>(annodir)</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>annodir <span class="ot">=</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir96&quot;</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="fu">list.files</span>(annodir)</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; character(0)</span></span></code></pre></div>
 </div>
 <div id="run-diffdriver" class="section level1">
 <h1>Run diffdriver</h1>
 <p>To ensure that the numerical results are reproducible, this tutorial
 uses a fixed random seed.</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="co"># library(diffdriver)</span></span>
-<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">0</span>)</span>
-<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>output_dir <span class="ot">&lt;-</span> <span class="st">&quot;/tmp/diffdriver_output&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="fu">library</span>(diffdriver)</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">0</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>output_dir <span class="ot">&lt;-</span> <span class="st">&quot;/tmp/diffdriver_output&quot;</span></span></code></pre></div>
 <p>With signature adjustment (<code>BMRmode = &quot;signature&quot;</code>), which
 is the default mode, it will need around 15min to estimate parameters in
 background model. Please use the provided the annotation folder with
 96-annotation files when running with the “signature mode”.</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">library</span>(diffdriver)</span>
-<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">diffdriver</span>(<span class="at">gene =</span> gene, <span class="at">mut=</span> mut, <span class="at">pheno =</span> pheno, <span class="at">anno_dir =</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir96&quot;</span>, <span class="at">k=</span><span class="dv">6</span>, <span class="at">totalnttype =</span> <span class="dv">96</span>, <span class="at">BMRmode =</span> <span class="st">&quot;signature&quot;</span>, <span class="at">output_dir =</span> output_dir, <span class="at">output_prefix =</span> <span class="st">&quot;testdiffdriver_sig&quot;</span>)</span>
-<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>res</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">diffdriver</span>(<span class="at">gene =</span> gene, <span class="at">mut=</span> mut, <span class="at">pheno =</span> pheno, <span class="at">anno_dir =</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir96&quot;</span>, <span class="at">k=</span><span class="dv">6</span>, <span class="at">totalnttype =</span> <span class="dv">96</span>, <span class="at">BMRmode =</span> <span class="st">&quot;signature&quot;</span>, <span class="at">output_dir =</span> output_dir, <span class="at">output_prefix =</span> <span class="st">&quot;testdiffdriver_sig&quot;</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>res</span></code></pre></div>
+<p>The result (re-using a previously computed run to avoid re-estimating
+the background model here):</p>
+<pre><code>             dd.p      mlr.p   mlr.v2.p  fisher.p  binom.p      lr.p    dd.fdr
+CHD4   1.00000000 0.85864512 0.83477953 1.0000000 1.000000 0.7509494 1.0000000
+PIK3CA 0.05397616 0.01370322 0.01300004 0.5576717 0.453489 0.1443223 0.1079523
+          mlr.fdr mlr.v2.fdr fisher.fdr binom.fdr    lr.fdr mut.E1 mut.E0 E1 E0
+CHD4   0.85864512 0.83477953          1 1.0000000 0.7509494      5      4 22 18
+PIK3CA 0.02740643 0.02600007          1 0.9069781 0.2886446      7      9 22 18</code></pre>
 <p>Without signature adjustment (<code>BMRmode = &quot;regular&quot;</code>), it
 will need around 15min to estimate parameters in background model. You
 can use the provided the annotation folder with 9-annotation files or
 96-annotation files. The example below uses 96-annotation files. When
 total number of mutations is low, one should use 9-annotation files.</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">diffdriver</span>(<span class="at">gene =</span> gene, <span class="at">mut=</span> mut, <span class="at">pheno =</span> pheno,  <span class="at">anno_dir =</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir96&quot;</span>, <span class="at">totalnttype =</span> <span class="dv">96</span>, <span class="at">BMRmode =</span> <span class="st">&quot;regular&quot;</span>, <span class="at">output_dir =</span> output_dir, <span class="at">output_prefix =</span> <span class="st">&quot;testdiffdriver_reg&quot;</span>)</span>
-<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>res</span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">diffdriver</span>(<span class="at">gene =</span> gene, <span class="at">mut=</span> mut, <span class="at">pheno =</span> pheno,  <span class="at">anno_dir =</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir96&quot;</span>, <span class="at">totalnttype =</span> <span class="dv">96</span>, <span class="at">BMRmode =</span> <span class="st">&quot;regular&quot;</span>, <span class="at">output_dir =</span> output_dir, <span class="at">output_prefix =</span> <span class="st">&quot;testdiffdriver_reg&quot;</span>)</span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>res</span></code></pre></div>
+<p>The result (re-using a previously computed run):</p>
+<pre><code>             dd.p      mlr.p   mlr.v2.p  fisher.p  binom.p      lr.p    dd.fdr
+CHD4   1.00000000 0.85864512 0.83477953 1.0000000 1.000000 0.7509494 1.0000000
+PIK3CA 0.03021595 0.01370322 0.01300004 0.5576717 0.453489 0.1443223 0.0604319
+          mlr.fdr mlr.v2.fdr fisher.fdr binom.fdr    lr.fdr mut.E1 mut.E0 E1 E0
+CHD4   0.85864512 0.83477953          1 1.0000000 0.7509494      5      4 22 18
+PIK3CA 0.02740643 0.02600007          1 0.9069781 0.2886446      7      9 22 18</code></pre>
+<div id="adjusting-for-covariates" class="section level2">
+<h2>Adjusting for covariates</h2>
+<p>To adjust for sample-level covariates, pass them through the
+<code>covariates</code> argument (a file path or a data frame). The
+covariates are added to the model under both the null and alternative
+hypotheses, so the phenotype effect for each gene is tested conditional
+on the covariates. The example below adjusts for age and sex. It uses
+the same parameters as the signature run above (<code>k = 6</code>,
+<code>BMRmode = &quot;signature&quot;</code>); only the <code>covariates</code>
+argument is new.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>res_cov <span class="ot">&lt;-</span> <span class="fu">diffdriver</span>(<span class="at">gene =</span> gene, <span class="at">mut=</span> mut, <span class="at">pheno =</span> pheno, <span class="at">covariates =</span> covariates, <span class="at">anno_dir =</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir96&quot;</span>, <span class="at">k=</span><span class="dv">6</span>, <span class="at">totalnttype =</span> <span class="dv">96</span>, <span class="at">BMRmode =</span> <span class="st">&quot;signature&quot;</span>, <span class="at">output_dir =</span> output_dir, <span class="at">output_prefix =</span> <span class="st">&quot;testdiffdriver_cov&quot;</span>)</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>res_cov</span></code></pre></div>
+<p>The result (re-using a previously computed run). Adjusting for age
+and sex strengthens the PIK3CA association relative to the signature run
+above (<code>dd.p</code> 0.054 → 0.0045); CHD4 is unchanged:</p>
+<pre><code>              dd.p      mlr.p   mlr.v2.p  fisher.p  binom.p      lr.p     dd.fdr
+CHD4   1.000000000 0.85864512 0.83477953 1.0000000 1.000000 0.7509494 1.00000000
+PIK3CA 0.004509065 0.01370322 0.01300004 0.5576717 0.453489 0.1443223 0.00901813
+          mlr.fdr mlr.v2.fdr fisher.fdr binom.fdr    lr.fdr mut.E1 mut.E0 E1 E0
+CHD4   0.85864512 0.83477953          1 1.0000000 0.7509494      5      4 22 18
+PIK3CA 0.02740643 0.02600007          1 0.9069781 0.2886446      7      9 22 18</code></pre>
+</div>
 </div>
 <div id="plot-specific-genes" class="section level1">
 <h1>Plot specific genes</h1>
 <p>To visualize the data for specific genes, diffdriver has a plotting
 function:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>diffdriver<span class="sc">::</span><span class="fu">plot_mut</span>(<span class="at">gene_name =</span> <span class="st">&quot;PIK3CA&quot;</span>, <span class="at">mut=</span> mut, <span class="at">pheno =</span> pheno, <span class="at">totalnttype =</span> <span class="dv">9</span>, <span class="at">anno_dir =</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir9&quot;</span>)</span></code></pre></div>
-<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span>
-<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="co">#&gt; R version 4.3.1 (2023-06-16)</span></span>
-<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="co">#&gt; Platform: x86_64-apple-darwin20 (64-bit)</span></span>
-<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co">#&gt; Running under: macOS 15.7.7</span></span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="co">#&gt; Matrix products: default</span></span>
-<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a><span class="co">#&gt; BLAS:   /Library/Frameworks/R.framework/Versions/4.3-x86_64/Resources/lib/libRblas.0.dylib </span></span>
-<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="co">#&gt; LAPACK: /Library/Frameworks/R.framework/Versions/4.3-x86_64/Resources/lib/libRlapack.dylib;  LAPACK version 3.11.0</span></span>
-<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="co">#&gt; locale:</span></span>
-<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; [1] C/UTF-8/C/C/C/C</span></span>
-<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a><span class="co">#&gt; time zone: Asia/Shanghai</span></span>
-<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a><span class="co">#&gt; tzcode source: internal</span></span>
-<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a><span class="co">#&gt; attached base packages:</span></span>
-<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
-<span id="cb9-18"><a href="#cb9-18" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-19"><a href="#cb9-19" tabindex="-1"></a><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
-<span id="cb9-20"><a href="#cb9-20" tabindex="-1"></a><span class="co">#&gt;  [1] digest_0.6.37     R6_2.6.1          fastmap_1.2.0     xfun_0.52        </span></span>
-<span id="cb9-21"><a href="#cb9-21" tabindex="-1"></a><span class="co">#&gt;  [5] cachem_1.1.0      knitr_1.50        htmltools_0.5.8.1 rmarkdown_2.29   </span></span>
-<span id="cb9-22"><a href="#cb9-22" tabindex="-1"></a><span class="co">#&gt;  [9] lifecycle_1.0.4   cli_3.6.5         sass_0.4.10       jquerylib_0.1.4  </span></span>
-<span id="cb9-23"><a href="#cb9-23" tabindex="-1"></a><span class="co">#&gt; [13] compiler_4.3.1    tools_4.3.1       evaluate_1.0.4    bslib_0.9.0      </span></span>
-<span id="cb9-24"><a href="#cb9-24" tabindex="-1"></a><span class="co">#&gt; [17] yaml_2.3.10       rlang_1.1.6       jsonlite_2.0.0</span></span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>diffdriver<span class="sc">::</span><span class="fu">plot_mut</span>(<span class="at">gene_name =</span> <span class="st">&quot;PIK3CA&quot;</span>, <span class="at">mut=</span> mut, <span class="at">pheno =</span> pheno, <span class="at">totalnttype =</span> <span class="dv">9</span>, <span class="at">anno_dir =</span> <span class="st">&quot;/Volumes/Szhao/library/diffdriver_anno/annodir9&quot;</span>)</span></code></pre></div>
+<p>For PIK3CA, this produces the following plot. Each column is a tumor
+sample (ordered by phenotype); the rows show, from top to bottom, the
+phenotype, the number of nonsynonymous mutations, loss-of-function
+mutations, mutations at conserved sites, and the total mutation burden
+per sample:</p>
+<p><img src="data:image/png;base64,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dwAASIBwBwCABAh3AABIgHAHAIAECHcAAEiAcAcAgAQIdwAASIBwBwCABAh3AABIgHAHAIAECHcAAEiAcAcAgAQIdwAASIBwBwCABAh3AABIgHAHAIAECHcAAEiAcAcAgAQIdwAASEBF7skHHnjgmmuu2bp1667vXLVq1ZBXAgAA3ip/uF966aWXXXbZnDlzysvLS7gQAADwdvnDvaen58orrywUCiXcBgAAeEf5r3GfNWvW/Pnzi8ViCbcBAADeUf5wf/nllz/zmc+MGjVqypQpU3+phJsBAACD8l8qc9ddd5VuDQAA4DfJH+433XTTueeee9ppp1VVVZVwIQAA4O3yXyozderUa6+9trm5+cILL7z//vu7urpKuBYAALCr/OF+9dVXP/HEE88///wJJ5xw6623Tpgw4WMf+9h99923ffv2Eu4HAADE0F85tb6+vqmpaeLEiWVlZc8999ytt966//7733PPPSVZDgAA2Cl/uH/5y18+9dRTJ06ceMcddxx77LGLFy9esmTJI4888vDDD19xxRUlXBEAAMj/5NSlS5dedtllp59+ekNDw67vP+yww2677bYhLwYAALwp/xn3O+6448ADD2xoaNixY8edd9759a9/vaenJyIqKipmz55dug0BAIAhnHG/6qqrbr/99q1bt15//fU/+tGPqqqqnn766dtvv72EywEAADvlD/dvf/vbS5YsGRgY+MY3vvH44483NTVNnz69hJsBAACD8l8qUygU6uvrH3300aampqlTp1ZVVfX29pZwMwAAYFD+M+7nnXfezJkz29vbr7766rVr155//vkzZ84s4WYAAMCg/OF+6623LliwICLmzJmzZs2alpaWSy65pHSLAQAAbyoUi8Xh3iFhb7R39w4MZJ0aW1dVW1k+9M/e2dO/ZUdP1qmq8rJ9G6qH/tkjYk1bV47jZ9+G6qrysojY0NnT3defdXxUTWVDdUVEtHX1tXVnvjqrrrJ8TF1VRHT19m/cnvmrV14ojB9RExEDxeLatq6s4xExYURNWaGQY7C0Onr6tu7I/NUr1cFTjFg7tIOHYdTR3be1K/PBU11R3lRfFRE9/QPrO7qzjhcKhYkjamLnwbOtqxiZD57mhurKd8HB89kHnn/o5fU5Bhd+4viDx9b3DxRb2xN+5BleA8Via1t3joNnXGNNRdne/tXjXSL/GfcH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AwAABpXyPu5f+9rXLrvsslJ9NAAAYFApw72ysrK3N/tz1QEAgN9mqC/ABAAA7AHCHQAAEpDnrjKbNr3zy76U8KobAABgV3mucS8UCr/ut7Q7AADsDnnOuHd0dJR8DwAA4Dco5V1lAACA3cSTUwEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABFcO9AADsLdZ2rH9l6+tZp6rKq04Yf1QhCrthIyAlwh0A9pA7nv+XR1Y9kWPw7868cf/G8SXfB0iLS2UAYA8ZKBbzDg6UdhMgRcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAHCHQAAEiDcAQAgAcIdAAASINwBACABwh0AABIg3AEAIAElC/fNmzc/+OCDpfpoAADArkoW7i+88ML5559fqo8GAADsqmThftJJJ7W3t5fqowEAALsaUrg//fTTEbFjx44777zz61//ek9PT4m2AgAAfkVF7smrrrrq9ttv37p16/XXX/+jH/2oqqrq6aefvv3220u4HAAAsFP+cP/2t7+9ZMmSgYGBb3zjG48//nhTU9P06dNLuBkAADAo/6UyhUKhvr7+0UcfbWpqmjp1alVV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" alt="plot_mut output for PIK3CA: phenotype, Nonsyn, LoF, Cons. and total mutation burden per sample" width="100%" /></p>
+<p>Session information for the environment used to generate these
+results (Dartmouth Discovery HPC cluster):</p>
+<pre><code>R version 4.4.3 (2025-02-28)
+Platform: x86_64-pc-linux-gnu
+Running under: Red Hat Enterprise Linux 8.10 (Ootpa)
+
+Matrix products: default
+BLAS/LAPACK: /usr/lib64/libopenblasp-r0.3.15.so;  LAPACK version 3.9.0
+
+attached base packages:
+[1] stats     graphics  grDevices utils     datasets  methods   base
+
+other attached packages:
+[1] diffdriver_0.1.8
+
+loaded via a namespace (and not attached):
+[1] compiler_4.4.3    Matrix_1.7-5      grid_4.4.3        data.table_1.18.4
+[5] lattice_0.22-9</code></pre>
 </div>
 
 

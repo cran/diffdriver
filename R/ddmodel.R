@@ -1,12 +1,20 @@
 
-get_pi <- function(alpha, e){
+get_pi <- function(alpha, e, cov = NULL){
+  # alpha = c(intercept, beta_e, beta_cov1, beta_cov2, ...)
   alpha0 <- alpha[1]
   alpha1 <- alpha[2]
-  if (alpha0>10 | alpha1>10){
-    return(p=1)
-  }
-  else{
-    p=exp(alpha0 + alpha1 * e)/(1 + exp(alpha0 + alpha1 * e))
+  if (is.null(cov)){
+    # no covariates: preserve original behavior
+    if (alpha0>10 | alpha1>10){
+      return(p=1)
+    }
+    else{
+      p=exp(alpha0 + alpha1 * e)/(1 + exp(alpha0 + alpha1 * e))
+    }
+  } else {
+    eta <- alpha0 + alpha1 * e + as.vector(cov %*% alpha[-(1:2)])
+    p <- stats::plogis(eta) # numerically stable logistic
+    return(p)
   }
 }
 
@@ -17,10 +25,10 @@ q_pos <- function(b, zpost, rate.s0, mut, mutidx,ll.n){
   return(q)
 }
 
-dd_loglik <- function(p, rate.s0, ll.n, mutidx, mut, e){
+dd_loglik <- function(p, rate.s0, ll.n, mutidx, mut, e, cov = NULL){
   beta0 <- p[1]
-  alpha <- p[2:3]
-  pi <- get_pi(alpha, e)
+  alpha <- p[-1]
+  pi <- get_pi(alpha, e, cov)
   ll.s <- get_ll_s(beta0, mut,mutidx, rate.s0)
   ll <- sum(log(pi * exp(ll.s) + (1-pi) * exp(ll.n)))
   ll
@@ -36,14 +44,14 @@ get_ll_s <- function(b, mut, mutidx, rate_s0){
 }
 
 
-dd_EM_update <- function(p, rate.n, rate.s0, ll.n, mutidx,type = c("null", "alt"),mut,e){
-  # p: beta0, alpha
+dd_EM_update <- function(p, rate.n, rate.s0, ll.n, mutidx,type = c("null", "alt"),mut,e, cov = NULL){
+  # p: beta0, alpha (alpha = intercept, beta_e, beta_cov...)
   beta0 <- p[1]
-  alpha <- p[2:3]
+  alpha <- p[-1]
 
   # update z_i
   ll.s <- get_ll_s(b=beta0,mut=mut,mutidx=mutidx, rate_s0=rate.s0)
-  pi <- get_pi(alpha=alpha, e=e)
+  pi <- get_pi(alpha=alpha, e=e, cov=cov)
   zpost <- cbind(pi * exp(ll.s) , (1-pi) * exp(ll.n)) # 1st column selection, 2nd column neutral
   zpost <- zpost/rowSums(zpost)
 
@@ -51,18 +59,27 @@ dd_EM_update <- function(p, rate.n, rate.s0, ll.n, mutidx,type = c("null", "alt"
   suppressWarnings(res <- optim(1, q_pos, zpost = zpost, rate.s0 = rate.s0, mut=mut,ll.n = ll.n, mutidx=mutidx, control=list(fnscale=-1))) # init with beta0 = 1.
   beta0 <- res$par
 
-  # update alpha
+  # update alpha: logistic regression of zpost on the phenotype and covariates.
+  # null model excludes the phenotype e (its coefficient is fixed to 0);
+  # both models include the covariates so the LRT keeps df = 1.
   if (type == "null"){
-    lg.x <- rep(1, ncol(mut))
+    if (is.null(cov)){
+      lg.x <- rep(1, ncol(mut))
+      suppressWarnings(alpha <- brglm::brglm(zpost~ lg.x,family="binomial")$coefficients)
+      alpha <- c(alpha[1], 0)
+    } else {
+      suppressWarnings(coef <- brglm::brglm(zpost ~ cov, family="binomial")$coefficients)
+      alpha <- c(coef[1], 0, coef[-1]) # insert 0 for the phenotype coefficient
+    }
   }
   if (type == "alt"){
-    lg.x <- e
-  }
-
-  suppressWarnings(alpha <- brglm::brglm(zpost~ lg.x,family="binomial")$coefficients)
-
-  if (type == "null"){
-    alpha <- c(alpha[1], 0)
+    if (is.null(cov)){
+      lg.x <- e
+      suppressWarnings(alpha <- brglm::brglm(zpost~ lg.x,family="binomial")$coefficients)
+    } else {
+      desmat <- cbind(e, cov) # columns: phenotype then covariates
+      suppressWarnings(alpha <- brglm::brglm(zpost ~ desmat, family="binomial")$coefficients)
+    }
   }
 
   pnew <- c(beta0, alpha)
@@ -71,7 +88,7 @@ dd_EM_update <- function(p, rate.n, rate.s0, ll.n, mutidx,type = c("null", "alt"
 }
 
 
-dd_EM_ordinary <- function(beta0 = 0, alpha = c(0,0), rate.n, rate.s0, ll.n, mutidx, type = c("null", "alt"), maxit = 100, tol = 1e-3,mut,e){
+dd_EM_ordinary <- function(beta0 = 0, alpha = c(0,0), rate.n, rate.s0, ll.n, mutidx, type = c("null", "alt"), maxit = 100, tol = 1e-3,mut,e, cov = NULL){
   ll_rec <- rep(0, maxit)
   p_rec <- NULL
 
@@ -79,10 +96,10 @@ dd_EM_ordinary <- function(beta0 = 0, alpha = c(0,0), rate.n, rate.s0, ll.n, mut
   p <- c(beta0, alpha)
 
   for (i in 1:maxit){
-    ll <- dd_loglik(p, rate.s0, ll.n, mutidx,e)
+    ll <- dd_loglik(p=p, rate.s0=rate.s0, ll.n=ll.n, mutidx=mutidx, mut=mut, e=e, cov=cov)
     ll_rec[i] <- ll
     message("iteration ", i, "; loglikelihood: ", ll)
-    pnew <- dd_EM_update(p, rate.n, rate.s0, ll.n, mutidx, type = type,mut=mut,e=e)
+    pnew <- dd_EM_update(p, rate.n, rate.s0, ll.n, mutidx, type = type,mut=mut,e=e, cov=cov)
     p_rec <- rbind(p_rec, pnew)
 
     if  (dist(rbind(pnew, p)) < tol){
@@ -91,33 +108,110 @@ dd_EM_ordinary <- function(beta0 = 0, alpha = c(0,0), rate.n, rate.s0, ll.n, mut
     p <- pnew
   }
 
-  return(list("loglikelihood" = ll, "beta0" = p[1], "alpha" = p[2:3], "loglik_rec" = ll_rec, "param_rec" = p_rec))
+  return(list("loglikelihood" = ll, "beta0" = p[1], "alpha" = p[-1], "loglik_rec" = ll_rec, "param_rec" = p_rec))
 }
 
 
 
-dd_squarEM <- function(beta0 = 0, alpha = c(0,0), rate.n, rate.s0, ll.n,mutidx, type = c("null", "alt"), mut,e, maxit = 100, tol = 1e-3){
+dd_squarEM <- function(beta0 = 0, alpha = c(0,0), rate.n, rate.s0, ll.n,mutidx, type = c("null", "alt"), mut,e, cov = NULL, maxit = 100, tol = 1e-3){
 
   p <- c(beta0, alpha)
 
   # EM
-  res <- SQUAREM::squarem(p=p, rate.n = rate.n, rate.s0=rate.s0, ll.n=ll.n, mutidx=mutidx, type = type,mut=mut,e=e, fixptfn=dd_EM_update, control=list(tol=tol, maxiter = maxit))
+  res <- SQUAREM::squarem(p=p, rate.n = rate.n, rate.s0=rate.s0, ll.n=ll.n, mutidx=mutidx, type = type,mut=mut,e=e, cov=cov, fixptfn=dd_EM_update, control=list(tol=tol, maxiter = maxit))
   p <- res$par
-  ll <- dd_loglik(p=p, rate.s0=rate.s0, ll.n=ll.n, mutidx=mutidx,mut=mut,e=e)
+  ll <- dd_loglik(p=p, rate.s0=rate.s0, ll.n=ll.n, mutidx=mutidx,mut=mut,e=e, cov=cov)
 
-  return(list("loglikelihood" = ll, "beta0" = p[1], "alpha" = p[2:3]))
+  return(list("loglikelihood" = ll, "beta0" = p[1], "alpha" = p[-1]))
 }
 
 #' @title diffDriver model
-#' @description This model is applied on data of a single gene. It will infer effect size for both sample-level variable and positional level functional annotations. We used an EM algorithm to infer parameters.
-#' @param mut a matrix of mutation status 0 or 1, rows positions, columns are samples.
-#' @param e a vector,phenotype of each sample,
-#'  should match the columns of \code{mut} and \code{mr}
-#' @param mr a matrix, mutation rate of each sample at each mutation (log scale) that is not dependent on sample level factor
-#' @param fe, a vector, increased mutation rate at each position, depending on e (log scale),
-#'  should match the rows of \code{mut} and \code{mr}
+#' @description Fit the DiffDriver model for a single gene, incorporating
+#'   both sample-level phenotype information and position-level functional
+#'   annotations. The position-level functional effects are supplied as
+#'   inputs, while model parameters describing selection and the phenotype
+#'   effect are estimated using an expectation-maximization (EM) algorithm
+#'   with SQUAREM acceleration. The model tests whether the phenotype is
+#'   associated with positive selection, optionally adjusting for
+#'   sample-level covariates.
+#'
+#' @param mut A matrix of mutation status indicators (0 or 1), with rows
+#'   corresponding to mutation positions and columns to samples.
+#'   Rows sharing the same label are aggregated during model fitting.
+#' @param e A numeric vector of sample-level phenotype values, aligned
+#'   with the columns of \code{mut}.
+#' @param mr A matrix of log-scale background mutation rates for each
+#'   mutation position and sample, not dependent on the sample-level
+#'   phenotype factor. It has the same dimensions as \code{mut}.
+#' @param fe A vector of log-scale increases in mutation rate due to
+#'   position-level functional effects, aligned with the rows of
+#'   \code{mut} and \code{mr}. The model uses \code{exp(fe)} to adjust
+#'   the background mutation rate before estimating selection effects.
+#' @param label A vector or factor of length \code{nrow(mut)} identifying
+#'   mutation-position rows to be grouped. Mutation counts and mutation
+#'   rates are summed within each group before model fitting.
+#' @param cov an optional numeric matrix of sample-level covariates (e.g. age, sex),
+#'  with rows matching the columns (samples) of \code{mut}. When supplied, the covariates
+#'  are added to the logistic regression of the EM responsibilities under both the null and
+#'  alternative models, so the phenotype effect is tested conditional on the covariates.
+#'  Default \code{NULL} (no covariates).
+#' @param ... Additional arguments passed to \code{dd_squarEM()},
+#'   including \code{maxit} (maximum iterations) and \code{tol}
+#'   (convergence tolerance).
+#'
+#' @return A list containing:
+#'   \describe{
+#'     \item{\code{pvalue}}{Likelihood-ratio test p-value comparing
+#'       the null and alternative models for the phenotype effect.}
+#'     \item{\code{res.null}}{Null-model fitting results, including
+#'       \code{loglikelihood}, \code{beta0}, and \code{alpha}.}
+#'     \item{\code{res.alt}}{Alternative-model fitting results,
+#'       including \code{loglikelihood}, \code{beta0}, and
+#'       \code{alpha}.}
+#'   }
+#' @examples
+#' # Synthetic mutation matrix: rows are positions and columns are samples.
+#' mut <- matrix(0, nrow = 6, ncol = 20)
+#'
+#' mut[1, 1] <- 1
+#' mut[2, 5] <- 1
+#' mut[c(1, 2), 11] <- 1
+#' mut[c(2, 3), 12] <- 1
+#' mut[c(3, 4), 13] <- 1
+#' mut[c(4, 5), 14] <- 1
+#' mut[c(5, 6), 15] <- 1
+#' mut[c(1, 6), 16] <- 1
+#' mut[c(1, 3), 17] <- 1
+#' mut[c(2, 4), 18] <- 1
+#' mut[c(3, 5), 19] <- 1
+#' mut[c(4, 6), 20] <- 1
+#'
+#' e <- c(rep(0, 10), rep(1, 10))
+#'
+#' # Mutation rates and functional effects are on the log scale.
+#' mr <- matrix(log(0.002), nrow = nrow(mut), ncol = ncol(mut))
+#' fe <- rep(log(3), nrow(mut))
+#'
+#' # Each row represents a separate mutation position.
+#' label <- factor(seq_len(nrow(mut)))
+#'
+#' result <- ddmodel(mut, e, mr, fe, label = label)
+#' result$pvalue
+#'
+#' # Adjust for two sample-level covariates.
+#' cov_matrix <- cbind(
+#'   age = rep(c(-1, 0, 1, 0, -1), 4),
+#'   sex = rep(c(0, 1), 10)
+#' )
+#'
+#' result_cov <- ddmodel(
+#'   mut, e, mr, fe,
+#'   label = label,
+#'   cov = cov_matrix
+#' )
+#' result_cov$pvalue
 #' @export
-ddmodel <- function(mut, e, mr, fe, label, ...){
+ddmodel <- function(mut, e, mr, fe, label, cov = NULL, ...){
   rate.n <- exp(mr)
   rate.s0 <- exp(fe) * rate.n
 
@@ -135,9 +229,11 @@ ddmodel <- function(mut, e, mr, fe, label, ...){
   # bi=(nrow(mutidx) - sum(rate.n)/sum(rate.s0)
   #beta0.init <- ifelse( bi>0, log(bi),rnorm(1))
   beta0.init <- 0
-  res.null <- dd_squarEM(beta0 = beta0.init, rate.n = rate.n, rate.s0 = rate.s0, ll.n=ll.n,mutidx=mutidx, type = "null",mut=mut,e=e, ...)
+  ncov <- if (is.null(cov)) 0 else ncol(cov)
+  alpha.init <- rep(0, 2 + ncov) # intercept, phenotype, one per covariate
+  res.null <- dd_squarEM(beta0 = beta0.init, alpha = alpha.init, rate.n = rate.n, rate.s0 = rate.s0, ll.n=ll.n,mutidx=mutidx, type = "null",mut=mut,e=e, cov=cov, ...)
 
-  res.alt <- dd_squarEM(beta0 = beta0.init, rate.n = rate.n, rate.s0 = rate.s0, ll.n=ll.n,mutidx=mutidx, type = "alt",mut=mut,e=e, ...)
+  res.alt <- dd_squarEM(beta0 = beta0.init, alpha = alpha.init, rate.n = rate.n, rate.s0 = rate.s0, ll.n=ll.n,mutidx=mutidx, type = "alt",mut=mut,e=e, cov=cov, ...)
 
   ## Get p value
 
@@ -157,8 +253,40 @@ ddmodel <- function(mut, e, mr, fe, label, ...){
 #' @param e a vector,phenotype of each sample,
 #'  should match the columns of \code{mut} and \code{bmr}
 #' @param bmr a matrix, background mutation rate of each sample at each mutation (log scale)
-#' @param fe, a vector, increased mutation rate at each mutation, due to functional effect (log scale),
+#' @param fe a vector, increased mutation rate at each mutation, due to functional effect (log scale),
 #'  should match the rows of \code{mut} and \code{bmr}
+#' @return A list with the following elements:
+#' \describe{
+#'   \item{\code{pvalue}}{The likelihood-ratio test p-value comparing the null and
+#'   alternative binary-phenotype models.}
+#'   \item{\code{null.eta0}}{The fitted null-model parameter.}
+#'   \item{\code{alt.eta}}{The fitted alternative-model parameters for the two
+#'   phenotype groups.}
+#'   \item{\code{null.ll}}{The maximized log-likelihood under the null model.}
+#'   \item{\code{alt.ll}}{The maximized log-likelihood under the alternative model.}
+#'   \item{\code{all}}{A named numeric vector containing \code{pvalue},
+#'   \code{null_para}, \code{e=0}, \code{e=1}, \code{null_likelihood}, and
+#'   \code{alt_likelihood}.}
+#' }
+#'
+#' @examples
+#' # Synthetic mutation matrix: rows are positions and columns are samples.
+#' mut <- matrix(
+#'   c(
+#'     1, 0, 0, 0, 0, 0, 1, 0,
+#'     0, 0, 0, 1, 0, 0, 0, 0,
+#'     0, 1, 0, 0, 0, 0, 0, 1
+#'   ),
+#'   nrow = 3,
+#'   byrow = TRUE
+#' )
+#' e <- c(0, 0, 0, 0, 1, 1, 1, 1)
+#' # Background mutation rates and functional effects are on the log scale.
+#' bmr <- matrix(log(0.001), nrow = nrow(mut), ncol = ncol(mut))
+#' fe <- log(c(2, 2, 2))
+#'
+#' result <- ddmodel_binary(mut, e, bmr, fe)
+#' result$pvalue
 #' @export
 ddmodel_binary <- function(mut, e, bmr, fe){
 
@@ -216,8 +344,37 @@ names(all)=c("pvalue","null_para","e=0","e=1","null_likelihood","alt_likelihood"
 #' @param e a vector,phenotype of each sample,
 #'  should match the columns of \code{mut} and \code{bmr}
 #' @param bmr a matrix, background mutation rate of each sample at each mutation (log scale), as we assume bmr the same across samples, only the first column will be used.
-#' @param fe, a vector, increased mutation rate at each mutation, due to functional effect (log scale),
+#' @param fe a vector, increased mutation rate at each mutation, due to functional effect (log scale),
 #'  should match the rows of \code{mut} and \code{bmr}
+#' @return A list with the following elements:
+#' \describe{
+#'   \item{\code{pvalue}}{The likelihood-ratio test p-value comparing the null and
+#'   alternative binary-phenotype models.}
+#'   \item{\code{null.eta0}}{The fitted null-model parameter.}
+#'   \item{\code{alt.eta}}{The fitted alternative-model parameters for the two
+#'   phenotype groups.}
+#'   \item{\code{null.ll}}{The maximized log-likelihood under the null model.}
+#'   \item{\code{alt.ll}}{The maximized log-likelihood under the alternative model.}
+#' }
+#'
+#' @examples
+#' # Synthetic mutation matrix: rows are positions and columns are samples.
+#' mut <- matrix(
+#'   c(
+#'     1, 0, 0, 0, 0, 0, 1, 0,
+#'     0, 0, 0, 1, 0, 0, 0, 0,
+#'     0, 1, 0, 0, 0, 0, 0, 1
+#'   ),
+#'   nrow = 3,
+#'   byrow = TRUE
+#' )
+#' e <- c(0, 0, 0, 0, 1, 1, 1, 1)
+#' # Background mutation rates and functional effects are on the log scale.
+#' bmr <- matrix(log(0.001), nrow = nrow(mut), ncol = ncol(mut))
+#' fe <- log(c(2, 2, 2))
+#'
+#' result <- ddmodel_binary_simple(mut, e, bmr, fe)
+#' result$pvalue
 #' @export
 ddmodel_binary_simple <- function(mut, e, bmr, fe){
 

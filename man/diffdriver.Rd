@@ -8,6 +8,7 @@ diffdriver(
   gene,
   mut,
   pheno,
+  covariates = NULL,
   anno_dir = ".",
   k = 6,
   totalnttype = 96,
@@ -47,6 +48,31 @@ TCGA-N5-A4R8-01A-11D-A28R-08 0.5319630 20.0
 TCGA-N5-A4RD-01A-11D-A28R-08 0.0448991 24.4
 }}
 
+\item{covariates}{Optional sample-level covariates (e.g. age, sex) to adjust for.
+Either a path to a delimited file or a data frame. It must contain a \code{SampleID}
+column plus one or more covariate columns, which may be numeric or categorical
+(categorical columns are expanded into dummy variables). Only samples with complete
+covariate information are kept, and these are intersected with the mutation and
+phenotype samples. Any covariate that is single-level (has no variance) among the
+retained samples is dropped with a warning, since it carries no information; if no
+covariate with variance remains, the analysis proceeds without covariate adjustment.
+When supplied, the covariates are added to the regression inside
+\code{ddmodel}/\code{ddmodel_nl} under both the null and alternative models, so the
+phenotype effect is tested conditional on the covariates. The format is:
+\describe{
+  \item{SampleID}{<chr>}
+  \item{Covariate1}{<dbl> or <chr>}
+  \item{Covariate2}{<dbl> or <chr>}
+  \item{...}{...}
+}
+Example:
+\preformatted{
+SampleID Age Sex
+TCGA-N5-A4R8-01A-11D-A28R-08 56 M
+TCGA-N5-A4RD-01A-11D-A28R-08 63 F
+}
+The default is \code{NULL} (no covariates).}
+
 \item{anno_dir}{The path to the directory with all the annotation files.
 Please download from Zenodo.The default is current folder}
 
@@ -62,12 +88,9 @@ this will model individual level BMR, this is the default. The second one is
 "regular", this assumes BMR is the same across individuals, only models
 position-level difference.}
 
-\item{output_dir}{The path to the output directory. Defaults to \code{tempdir()}.}
+\item{output_dir}{The path to the output directory. Defaults to a temporary directory.}
 
 \item{output_prefix}{The prefix being added to the output file names.}
-}
-\description{
-This function runs diffDriver.
 }
 \value{
 A data frame with one row per tested gene. The returned columns include
@@ -77,6 +100,9 @@ the corresponding \code{.fdr} columns, which contain Benjamini-Hochberg adjusted
 p-values; and \code{mut.E1}, \code{mut.E0}, \code{E1}, and \code{E0}, which
 summarize mutation and sample counts in the two phenotype groups used by the
 Fisher test.
+}
+\description{
+This function runs diffDriver.
 }
 \examples{
 phenof <- system.file(
@@ -113,4 +139,5 @@ result <- diffdriver(
 )
 result
 }
+
 }

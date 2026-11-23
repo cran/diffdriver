@@ -2,21 +2,38 @@
 % Please edit documentation in R/drivermaps_readdata.R
 \name{ddmcode}
 \alias{ddmcode}
-\title{Add intercept, if have functtypecode, then code and move to the front.
- different from driverMAPS! only allows
- functtypecode =7 ||8 when functypecode is included in selectvars.}
+\title{Add an Intercept and Encode Functional Annotations (Codes 7 and 8)}
 \usage{
 ddmcode(matrixlist, selectvars, functypecodelevel = NULL)
 }
 \arguments{
-\item{matrixlist}{A list of mutation or annotation matrices.}
+\item{matrixlist}{A list of mutation data entries. The first element
+of each entry contains an annotation table, and the second element
+contains corresponding mutation data used to determine row counts.}
 
-\item{selectvars}{Variables selected for the model.}
+\item{selectvars}{A character vector of selected annotation variables.
+The variable \code{nttypecode} is excluded. If \code{functypecode}
+is included, it is replaced by the binary indicator
+\code{functypecode8}.}
 
-\item{functypecodelevel}{Functional annotation code level.}
+\item{functypecodelevel}{An optional argument that is not used
+by the current implementation.}
+}
+\value{
+The updated \code{matrixlist}, with an intercept column
+  added to each annotation table and functional codes recoded
+  when applicable.
 }
 \description{
-Add intercept, if have functtypecode, then code and move to the front.
- different from driverMAPS! only allows
- functtypecode =7 ||8 when functypecode is included in selectvars.
+Process annotation tables within a list of mutation data.
+  An intercept column is added to each annotation table. When
+  \code{functypecode} is included in \code{selectvars}, functional
+  annotation codes 7 and 8 are converted to a binary indicator
+  named \code{functypecode8}, with values 0 and 1, respectively.
+  When recoding is enabled, the binary indicator is placed
+  immediately after the intercept, before the remaining
+  annotation columns.
+  Unlike driverMAPS, this implementation explicitly handles only
+  functional annotation codes 7 and 8 when \code{functypecode} is
+  selected. Other codes are not assigned an indicator value.
 }

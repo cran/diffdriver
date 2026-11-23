@@ -2,30 +2,43 @@
 % Please edit documentation in R/comparators.R
 \name{mlr.v2}
 \alias{mlr.v2}
-\title{gene level multiple linear regression, correcting for total number of mutations}
+\title{Gene-Level Multiple Linear Regression Adjusting for Total Mutation Count}
 \usage{
 mlr.v2(mut, e, nmut, covariates = 1)
 }
 \arguments{
-\item{mut}{Mutation data.}
+\item{mut}{A numeric matrix of mutation counts or indicators,
+with rows corresponding to mutation positions and columns
+corresponding to samples.}
 
-\item{e}{Phenotype or context variable.}
+\item{e}{A numeric phenotype vector, with one value for each
+column of \code{mut}.}
 
-\item{nmut}{Number of mutations.}
+\item{nmut}{A numeric vector containing the total number of
+mutations for each sample, aligned with the columns of
+\code{mut}.}
 
-\item{covariates}{Optional covariates included in the model.}
-}
-\description{
-gene level multiple linear regression, correcting for total number of mutations
+\item{covariates}{An optional argument for additional covariates.
+The default value \code{1} indicates no additional varying
+covariate. Sample-level covariate vectors are not supported
+by the current implementation.}
 }
 \value{
-A list with the following elements:
-\describe{
-  \item{\code{res}}{The summary object from the fitted linear model
-  \code{lm(e ~ dstatus + nmut + covariates)}.}
-  \item{\code{pvalue}}{The p-value for the mutation-status coefficient
-  \code{dstatus}, after adjusting for total mutation count and covariates.}
+A list containing:
+  \describe{
+    \item{\code{res}}{The summary of the fitted linear regression
+      model \code{lm(e ~ dstatus + nmut + covariates)}.}
+    \item{\code{pvalue}}{The p-value for the mutation-status
+      coefficient \code{dstatus}, after adjusting for total
+      mutation count.}
+  }
 }
+\description{
+Perform gene-level linear regression to assess the
+  association between mutation status and a numeric phenotype,
+  adjusting for the total number of mutations per sample.
+  Mutation status is defined as 1 if a sample has at least one
+  mutation in the gene, and 0 otherwise.
 }
 \examples{
 # Synthetic mutation matrix: rows are positions and columns are samples.
@@ -39,7 +52,7 @@ mut <- matrix(
 )
 e <- c(0, 0, 0, 1, 1, 1)
 
-# Synthetic per-sample mutation counts.
+# Synthetic per-sample total mutation counts.
 nmut <- c(3, 4, 5, 6, 7, 8)
 
 result <- mlr.v2(mut, e, nmut)

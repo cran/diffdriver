@@ -4,37 +4,60 @@
 \alias{ddmodel}
 \title{diffDriver model}
 \usage{
-ddmodel(mut, e, mr, fe, label, ...)
+ddmodel(mut, e, mr, fe, label, cov = NULL, ...)
 }
 \arguments{
-\item{mut}{a matrix of mutation status 0 or 1, rows positions, columns are samples.}
+\item{mut}{A matrix of mutation status indicators (0 or 1), with rows
+corresponding to mutation positions and columns to samples.
+Rows sharing the same label are aggregated during model fitting.}
 
-\item{e}{a vector,phenotype of each sample,
-should match the columns of \code{mut} and \code{mr}}
+\item{e}{A numeric vector of sample-level phenotype values, aligned
+with the columns of \code{mut}.}
 
-\item{mr}{a matrix, mutation rate of each sample at each mutation (log scale) that is not dependent on sample level factor}
+\item{mr}{A matrix of log-scale background mutation rates for each
+mutation position and sample, not dependent on the sample-level
+phenotype factor. It has the same dimensions as \code{mut}.}
 
-\item{fe}{a vector, increased mutation rate at each position, depending on e (log scale),
-should match the rows of \code{mut} and \code{mr}}
+\item{fe}{A vector of log-scale increases in mutation rate due to
+position-level functional effects, aligned with the rows of
+\code{mut} and \code{mr}. The model uses \code{exp(fe)} to adjust
+the background mutation rate before estimating selection effects.}
 
 \item{label}{A vector or factor of length \code{nrow(mut)} identifying
-mutation-position rows to be grouped and aggregated.}
+mutation-position rows to be grouped. Mutation counts and mutation
+rates are summed within each group before model fitting.}
 
-\item{...}{Additional arguments passed to internal functions.}
-}
-\description{
-This model is applied on data of a single gene. It will infer effect size for both sample-level variable and positional level functional annotations. We used an EM algorithm to infer parameters.
+\item{cov}{an optional numeric matrix of sample-level covariates (e.g. age, sex),
+with rows matching the columns (samples) of \code{mut}. When supplied, the covariates
+are added to the logistic regression of the EM responsibilities under both the null and
+alternative models, so the phenotype effect is tested conditional on the covariates.
+Default \code{NULL} (no covariates).}
+
+\item{...}{Additional arguments passed to \code{dd_squarEM()},
+including \code{maxit} (maximum iterations) and \code{tol}
+(convergence tolerance).}
 }
 \value{
-A list with the following elements:
-\describe{
-  \item{\code{pvalue}}{The likelihood-ratio test p-value comparing the null
-  model without a context effect to the alternative model with a context effect.}
-  \item{\code{res.null}}{A list returned by the null-model fit. It contains
-  \code{loglikelihood}, \code{beta0}, and \code{alpha}.}
-  \item{\code{res.alt}}{A list returned by the alternative-model fit. It contains
-  \code{loglikelihood}, \code{beta0}, and \code{alpha}.}
+A list containing:
+  \describe{
+    \item{\code{pvalue}}{Likelihood-ratio test p-value comparing
+      the null and alternative models for the phenotype effect.}
+    \item{\code{res.null}}{Null-model fitting results, including
+      \code{loglikelihood}, \code{beta0}, and \code{alpha}.}
+    \item{\code{res.alt}}{Alternative-model fitting results,
+      including \code{loglikelihood}, \code{beta0}, and
+      \code{alpha}.}
+  }
 }
+\description{
+Fit the DiffDriver model for a single gene, incorporating
+  both sample-level phenotype information and position-level functional
+  annotations. The position-level functional effects are supplied as
+  inputs, while model parameters describing selection and the phenotype
+  effect are estimated using an expectation-maximization (EM) algorithm
+  with SQUAREM acceleration. The model tests whether the phenotype is
+  associated with positive selection, optionally adjusting for
+  sample-level covariates.
 }
 \examples{
 # Synthetic mutation matrix: rows are positions and columns are samples.
@@ -42,7 +65,6 @@ mut <- matrix(0, nrow = 6, ncol = 20)
 
 mut[1, 1] <- 1
 mut[2, 5] <- 1
-
 mut[c(1, 2), 11] <- 1
 mut[c(2, 3), 12] <- 1
 mut[c(3, 4), 13] <- 1
@@ -65,4 +87,17 @@ label <- factor(seq_len(nrow(mut)))
 
 result <- ddmodel(mut, e, mr, fe, label = label)
 result$pvalue
+
+# Adjust for two sample-level covariates.
+cov_matrix <- cbind(
+  age = rep(c(-1, 0, 1, 0, -1), 4),
+  sex = rep(c(0, 1), 10)
+)
+
+result_cov <- ddmodel(
+  mut, e, mr, fe,
+  label = label,
+  cov = cov_matrix
+)
+result_cov$pvalue
 }

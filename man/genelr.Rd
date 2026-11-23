@@ -2,28 +2,39 @@
 % Please edit documentation in R/comparators.R
 \name{genelr}
 \alias{genelr}
-\title{gene level logistic regression}
+\title{Gene-Level Logistic Regression}
 \usage{
 genelr(mut, e, covariates = rep(1, length(e)))
 }
 \arguments{
-\item{mut}{Mutation data.}
+\item{mut}{A numeric matrix of mutation counts or indicators,
+with rows corresponding to mutation positions and columns
+corresponding to samples.}
 
-\item{e}{Phenotype or context variable.}
+\item{e}{A binary phenotype vector containing 0 and 1,
+with one value for each column of \code{mut}.}
 
-\item{covariates}{Optional covariates included in the model.}
-}
-\description{
-gene level logistic regression
+\item{covariates}{Optional sample-level covariates included in
+the logistic regression model, aligned with the columns of
+\code{mut}. The default is a vector of ones, which does not
+introduce an additional varying covariate.}
 }
 \value{
-A list with the following elements:
-\describe{
-  \item{\code{res}}{The summary object from the fitted logistic regression model
-  \code{glm(e ~ dstatus + covariates, family = binomial(link = "logit"))}.}
-  \item{\code{pvalue}}{The p-value for the mutation-status coefficient
-  \code{dstatus}.}
+A list containing:
+  \describe{
+    \item{\code{res}}{The summary of the fitted logistic
+      regression model \code{glm(e ~ dstatus + covariates,
+      family = binomial(link = "logit"))}.}
+    \item{\code{pvalue}}{The p-value for the mutation-status
+      coefficient \code{dstatus}.}
+  }
 }
+\description{
+Perform gene-level logistic regression to assess the
+  association between mutation status and a binary phenotype,
+  optionally adjusting for sample-level covariates. Mutation status
+  is defined as 1 if a sample has at least one mutation in the gene,
+  and 0 otherwise.
 }
 \examples{
 # Synthetic mutation matrix: rows are positions and columns are samples.
@@ -37,6 +48,12 @@ mut <- matrix(
 )
 e <- c(0, 0, 0, 1, 1, 1)
 
+# Logistic regression without additional varying covariates.
 result <- genelr(mut, e)
 result$pvalue
+
+# Logistic regression adjusting for a sample-level covariate.
+covariates <- c(0, 1, 0, 0, 1, 0)
+result_cov <- genelr(mut, e, covariates = covariates)
+result_cov$pvalue
 }

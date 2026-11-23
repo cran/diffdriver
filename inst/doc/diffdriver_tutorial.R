@@ -6,8 +6,6 @@ knitr::opts_chunk$set(
   message = FALSE
 )
 
-set.seed(0)
-
 ## -----------------------------------------------------------------------------
 phenof = system.file("extdata/", "example_phenotypes.txt", package = "diffdriver")
 pheno <- read.table(phenof, header = T)
@@ -23,17 +21,21 @@ mutf = system.file("extdata/", "example_mutations.txt", package = "diffdriver")
 mut <- read.table(mutf, header = T)
 head(mut)
 
-## ----eval=FALSE---------------------------------------------------------------
-# annodir = "/Volumes/Szhao/library/diffdriver_anno/annodir96"
-# list.files(annodir)
+## -----------------------------------------------------------------------------
+covf = system.file("extdata/", "example_covariates.txt", package = "diffdriver")
+covariates <- read.table(covf, header = T)
+head(covariates)
 
 ## -----------------------------------------------------------------------------
-# library(diffdriver)
+annodir = "/Volumes/Szhao/library/diffdriver_anno/annodir96"
+list.files(annodir)
+
+## -----------------------------------------------------------------------------
+library(diffdriver)
 set.seed(0)
 output_dir <- "/tmp/diffdriver_output"
 
 ## ----eval=FALSE---------------------------------------------------------------
-# library(diffdriver)
 # res <- diffdriver(gene = gene, mut= mut, pheno = pheno, anno_dir = "/Volumes/Szhao/library/diffdriver_anno/annodir96", k=6, totalnttype = 96, BMRmode = "signature", output_dir = output_dir, output_prefix = "testdiffdriver_sig")
 # res
 
@@ -41,9 +43,13 @@ output_dir <- "/tmp/diffdriver_output"
 # res <- diffdriver(gene = gene, mut= mut, pheno = pheno,  anno_dir = "/Volumes/Szhao/library/diffdriver_anno/annodir96", totalnttype = 96, BMRmode = "regular", output_dir = output_dir, output_prefix = "testdiffdriver_reg")
 # res
 
+## ----eval=FALSE---------------------------------------------------------------
+# res_cov <- diffdriver(gene = gene, mut= mut, pheno = pheno, covariates = covariates, anno_dir = "/Volumes/Szhao/library/diffdriver_anno/annodir96", k=6, totalnttype = 96, BMRmode = "signature", output_dir = output_dir, output_prefix = "testdiffdriver_cov")
+# res_cov
+
 ## ----plot, eval=FALSE---------------------------------------------------------
 # diffdriver::plot_mut(gene_name = "PIK3CA", mut= mut, pheno = pheno, totalnttype = 9, anno_dir = "/Volumes/Szhao/library/diffdriver_anno/annodir9")
 
-## -----------------------------------------------------------------------------
-sessionInfo()
+## ----plot-show, echo=FALSE, out.width="100%", fig.alt="plot_mut output for PIK3CA: phenotype, Nonsyn, LoF, Cons. and total mutation burden per sample"----
+knitr::include_graphics("img/plot_mut_PIK3CA.png")
 

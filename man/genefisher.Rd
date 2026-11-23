@@ -2,27 +2,36 @@
 % Please edit documentation in R/comparators.R
 \name{genefisher}
 \alias{genefisher}
-\title{gene level fisher's exact test}
+\title{Gene-Level Fisher's Exact Test}
 \usage{
 genefisher(mut, e)
 }
 \arguments{
-\item{mut}{Mutation data.}
+\item{mut}{A numeric matrix of mutation counts or indicators,
+with rows corresponding to mutation positions and columns
+corresponding to samples.}
 
-\item{e}{Phenotype or context variable.}
-}
-\description{
-gene level fisher's exact test
+\item{e}{A binary phenotype or group indicator containing 0 and 1,
+with one value for each column of \code{mut}.}
 }
 \value{
-A list with the following elements:
-\describe{
-  \item{\code{pvalue}}{The p-value from a gene-level Fisher's exact test.}
-  \item{\code{count}}{A numeric vector \code{c(gmutc, gmutn, mu.c, mu.n)},
-  where \code{gmutc} and \code{gmutn} are mutation counts in the two phenotype
-  groups, and \code{mu.c} and \code{mu.n} are the corresponding numbers of
-  samples.}
+A list containing:
+  \describe{
+    \item{\code{pvalue}}{The p-value from the gene-level
+      Fisher's exact test.}
+    \item{\code{count}}{A numeric vector
+      \code{c(gmutc, gmutn, mu.c, mu.n)}, where
+      \code{gmutc} and \code{gmutn} are the total mutation
+      counts in groups 1 and 0, respectively, and
+      \code{mu.c} and \code{mu.n} are the corresponding
+      numbers of samples.}
+  }
 }
+\description{
+Perform a gene-level Fisher's exact test using the
+  total mutation counts and sample counts from two phenotype groups.
+  The function constructs a 2-by-2 table from these counts and
+  obtains the p-value using \code{fisher.test()}.
 }
 \examples{
 # Synthetic mutation matrix: rows are positions and columns are samples.
